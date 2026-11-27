@@ -122,6 +122,13 @@ uint32 idMappingCount(void** mapping){
     return header->count;
 }
 
+uint32 idMappingAddressSize(void** mapping){
+    if(mapping==NULL) return 0;
+    if(*mapping==NULL) return 0;
+    IDmappingHeader* header = MAPPING_HEADER(*mapping);
+    return header->addressCapacity;
+}
+
 uint32 idMappingGetId(void** mapping, uint32 index){
     if(mapping==NULL) return (uint32)-1;
     if(*mapping==NULL) return (uint32)-1;

@@ -279,41 +279,42 @@ bool32 querryGpus(Renderer* renderer, GpuRequirements requirements, GpuPreferenc
 	renderer->devices = suitableDevices;
 	renderer->deviceCount = suitableCount;
 	renderer->gpu = &suitableDevices[bestGpu];
-	return true;
-}
-
-bool32 gpuSelect(Renderer* renderer, GpuRequirements requirements, GpuPreferences preferences, Gpu* gpu){
-	uint32 deviceCount = 0;
-	vkEnumeratePhysicalDevices(renderer->instance.handle, &deviceCount, NULL);
-	if(deviceCount==0){
-		avError("No vulkan capable devices present");
-		return false;
-	}
-	VkPhysicalDevice* devices = avAllocate(sizeof(VkPhysicalDevice)*deviceCount, "");
-	vkEnumeratePhysicalDevices(renderer->instance.handle, &deviceCount, devices);
-
-	int bestScore = 0;
-	VkPhysicalDevice bestDevice = VK_NULL_HANDLE;
-	Gpu bestGpu = {0};
-	for(uint32 i = 0; i < deviceCount; i++){
-		VkPhysicalDevice device = devices[i];
-		Gpu candidate;
-		int score = scoreGpu(device, requirements.surface, &requirements, &preferences, &candidate);
-		if(score > bestScore){
-			bestScore = score;
-			bestDevice = device;
-			bestGpu = candidate;
-		}
-	}
-	avFree(devices);
-	if(bestDevice==VK_NULL_HANDLE){
-		avError("Failed to find suitable gpu");
-		return false;
-	}
-	*gpu = bestGpu;
 	renderer->gpuRequirements = requirements;
 	return true;
 }
+
+// bool32 gpuSelect(Renderer* renderer, GpuRequirements requirements, GpuPreferences preferences, Gpu* gpu){
+// 	uint32 deviceCount = 0;
+// 	vkEnumeratePhysicalDevices(renderer->instance.handle, &deviceCount, NULL);
+// 	if(deviceCount==0){
+// 		avError("No vulkan capable devices present");
+// 		return false;
+// 	}
+// 	VkPhysicalDevice* devices = avAllocate(sizeof(VkPhysicalDevice)*deviceCount, "");
+// 	vkEnumeratePhysicalDevices(renderer->instance.handle, &deviceCount, devices);
+
+// 	int bestScore = 0;
+// 	VkPhysicalDevice bestDevice = VK_NULL_HANDLE;
+// 	Gpu bestGpu = {0};
+// 	for(uint32 i = 0; i < deviceCount; i++){
+// 		VkPhysicalDevice device = devices[i];
+// 		Gpu candidate;
+// 		int score = scoreGpu(device, requirements.surface, &requirements, &preferences, &candidate);
+// 		if(score > bestScore){
+// 			bestScore = score;
+// 			bestDevice = device;
+// 			bestGpu = candidate;
+// 		}
+// 	}
+// 	avFree(devices);
+// 	if(bestDevice==VK_NULL_HANDLE){
+// 		avError("Failed to find suitable gpu");
+// 		return false;
+// 	}
+// 	*gpu = bestGpu;
+// 	renderer->gpuRequirements = requirements;
+// 	return true;
+// }
 
 bool32 gpuActivate(Renderer* renderer, Gpu* gpu){
 	if(renderer==NULL) return false;

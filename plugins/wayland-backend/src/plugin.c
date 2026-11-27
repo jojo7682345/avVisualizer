@@ -44,6 +44,10 @@ void waylandBackend_getVulkanRequiredExtensions(const char*** namesDarray){
 	darrayPush(*namesDarray,(const char*) "VK_KHR_wayland_surface");
 }
 bool32 waylandBackend_createVulkanSurface(void* instance, void* surface, Window window){
+	if (!window || !window->surface) {
+		avError("Cannot create Vulkan surface: invalid Wayland surface");
+		return false;
+	}
 	VkWaylandSurfaceCreateInfoKHR info = {
 		.sType = VK_STRUCTURE_TYPE_WAYLAND_SURFACE_CREATE_INFO_KHR,
 		.surface = window->surface,

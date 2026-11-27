@@ -2,13 +2,15 @@
 #include "../rendererCore.h"
 
 #include "containers/darray.h"
+#include "containers/idMapping.h"
 #include "core/platform.h"
 #include "core/utils/math.h"
 #include "instance.h"
 #include "gpu.h"
+#include "logging.h"
 #include <AvUtils/avMemory.h>
 #include <vulkan/vulkan_core.h>
-
+#include <AvUtils/avMath.h>
 Renderer* renderer;
 
 static uint32 toVkVersion(Version version){
@@ -22,6 +24,19 @@ bool8 rendererStartup(uint64* memoryRequirement, void* statePtr, void* configPtr
 	avMemset(renderer, 0, sizeof(Renderer));
     
     RendererConfig* config = (RendererConfig*)configPtr;
+	if(config->framesInFlight < RENDERER_FRAMES_IN_FLIGHT_SINGLE_BUFFER || config->framesInFlight > RENDERER_FRAMES_IN_FLIGHT_TRIPPLE_BUFFERED){
+		avError("Invalid number of frames in flight specfified");
+		return false;
+	}
+	renderer->framesInFlight = config->framesInFlight;
+
+	if(config->maxPresentTargets < 1) config->maxPresentTargets = 1;
+	renderer->presentTargets = avAllocate(sizeof(PresentTarget)*config->maxPresentTargets, "");
+	avMemset(renderer->presentTargets, 0, sizeof(PresentTarget)*config->maxPresentTargets);
+
+	if(config->maxRenderTargets < 1) config->maxRenderTargets = 1;
+	MAPPING_CREATE(renderer->renderTargets, config->maxRenderTargets);
+
 
 	InstanceCreateInfo instanceInfo = {0};
 	instanceInfo.applicationName = config->appName;
@@ -100,4 +115,23 @@ void rendererShutdown(void* state){
 	(void) state;
 	cleanupGpus(renderer);
 	instanceDestroy(renderer);
+	avFree(renderer->presentTargets);//TODO: cleanup presentTargets
+	MAPPING_DESTROY(renderer->renderTargets);
 }
+
+
+
+
+
+
+//////////////////
+/*
+
+Collecting renderCommands is done during systems from the ecs. 
+
+? How to have the rendergraph api, how to let the user specify how the scene is rendered
+? How to have the pipeline api for shaders and pipelines, descriptors etc.
+? Resources like uploading meshes, textures / buffers
+
+
+*/

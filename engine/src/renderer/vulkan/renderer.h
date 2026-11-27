@@ -55,7 +55,8 @@ typedef struct Gpu {
 typedef struct PresentTarget {
 	VkSurfaceKHR surface;
 	VkSwapchainKHR swapchain;
-
+	VkExtent2D extent;
+	VkFormat format;
 	Gpu* gpu;
 } PresentTarget;
 
@@ -68,13 +69,18 @@ typedef enum RenderTargetType {
 typedef struct RenderTarget {
 	VkExtent2D extent;
 	VkFormat format;
-	uint32 imageCount;
-	VkImage* images;
-	VkImageView* imageViews;
-	VkDeviceMemory imageMemory;
 	VkImageUsageFlags usage;
 	VkImageAspectFlags aspect;
 	VkSampleCountFlagBits samples;
+	
+	uint32 imageCount;
+	uint32 depthCount;
+	uint32 stencilCount;
+	VkImage* images; // images are stored first color images, followed by possible depth images, then stencil images
+	VkImageView* imageViews;
+	
+	uint32 imageMemoryCount;
+	VkDeviceMemory* imageMemories;
 
 	RenderTargetType type;
 	PresentTarget* presentTarget; // is owned by the renderTarget on the main gpu
@@ -84,6 +90,8 @@ typedef struct RenderTarget {
 
 typedef struct Renderer {
 	Instance instance;
+
+	uint32 framesInFlight;
 
 	uint32 deviceCount;	
 	Gpu* devices; // additional devices for presenting

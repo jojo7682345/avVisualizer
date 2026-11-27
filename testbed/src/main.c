@@ -1,11 +1,14 @@
 
 #include "engine.h"
+#include "renderer/renderer.h"
 #include <entry.h>
 #include <core/systems/ecs.h>
 #include <core/systems/jobs.h>
 #include <core/systems/io.h>
 #include <core/systems/event.h>
 #include <core/systems/window.h>
+#include <renderer/rendererCore.h>
+#include <vulkan/vulkan_core.h>
 
 Scene scene = {0};
 
@@ -157,6 +160,27 @@ bool8 initialize(EngineHandle engine){
     //windowCreate(0, 0, 1280, 640, "Test");
     //windowCreate(0, 0, 1280, 640, "Test2");
     
+
+    WindowID window = windowCreate(0, 0, 1280, 640, "Test");
+    PresentTargetConfig presentConfig = {
+        .presentMode = WINDOW_PRESENT_MODE_TRIPPLE_BUFFERED,
+        .format = SURFACE_FORMAT_AUTO,
+        .requestedWidth = 1280,
+        .requestedHeight = 640,
+        .transferDestination = false,
+    };
+    PresentTargetHandle presentTarget = presentTargetCreate(window, presentConfig);
+    PresentRenderTargetConfig presentRenderConfig = {
+        .depthStencilFormat = VK_FORMAT_D32_SFLOAT_S8_UINT,
+        .flags = {
+            .hasDepth = true,
+            .hasColor = true,
+            .hasStencil = false,
+            .resizable = true, // optional
+        },
+        .persistType = IMAGE_RENDER_TARGET_PERSIST_UNTIL_PRESENTED,
+    };
+    RenderTargetHandle renderTarget = renderTargetCreateFromPresentTarget(presentTarget, presentRenderConfig);
 
     return true;
 }

@@ -84,12 +84,17 @@ bool8 systemsInitialize(EngineConfig* config){
 
     platformConfig.applicationName = config->appConfig.name;
 
+    uint32 maxWindows = 2;
+
     rendererConfig.appName = config->appConfig.name;
     rendererConfig.engineName = "AV_VISUALIZER";
     rendererConfig.appVersion = (Version){0};
     rendererConfig.engineVersion = (Version){0};
     rendererConfig.enableValidation = true;
     rendererConfig.platformState = NULL; //platformMem,
+    rendererConfig.framesInFlight = RENDERER_FRAMES_IN_FLIGHT_DOUBLE_BUFFERED,
+    rendererConfig.maxPresentTargets = maxWindows;
+    rendererConfig.maxRenderTargets = 1;
 
     jobsystemConfig.maxWorkerThreads = 10;
     
@@ -97,7 +102,7 @@ bool8 systemsInitialize(EngineConfig* config){
     ioSystemConfig.inlineBufferSize = 256 * 1024; // 256 KB
     ioSystemConfig.threadCount = 1;
     
-    windowSystemConfig.maxWindows = 2;  // add to engine config
+    windowSystemConfig.maxWindows = maxWindows;  // add to engine config
     windowSystemConfig.windowRequestCloseHandlerOverride = NULL; // add to engine config
     windowSystemConfig.allwindowsClosedHandlerOverride = NULL;  // add to engine config
     

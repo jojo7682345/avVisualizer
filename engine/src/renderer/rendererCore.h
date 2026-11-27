@@ -1,8 +1,8 @@
 #pragma once
-#include "core/platform.h"
 #include "renderer.h"
 #include <vulkan/vulkan.h>
 #include <vulkan/vulkan_core.h>
+#include "core/systems/window.h"
 
 typedef struct Version {
     uint8 major;
@@ -10,12 +10,22 @@ typedef struct Version {
     uint8 patch;
 } Version;
 
+typedef enum RendererFramesInFlight {
+    RENDERER_FRAMES_IN_FLIGHT_SINGLE_BUFFER = 1,
+    RENDERER_FRAMES_IN_FLIGHT_DOUBLE_BUFFERED = 2,
+    RENDERER_FRAMES_IN_FLIGHT_TRIPPLE_BUFFERED = 3,
+}RendererFramesInFlight;
+
 typedef struct  RendererConfig {
     const char* appName;
     const char* engineName;
     Version engineVersion;
     Version appVersion;
     bool8 enableValidation;
+
+    RendererFramesInFlight framesInFlight;
+    uint32 maxPresentTargets;
+    uint32 maxRenderTargets;
     void* platformState;
 } RendererConfig;
 
@@ -33,13 +43,14 @@ typedef enum WindowPresentMode {
     WINDOW_PRESENT_MODE_DOUBLE_BUFFERED, // VSYNC
     WINDOW_PRESENT_MODE_TRIPPLE_BUFFERED, // cooler VSYNC
 } WindowPresentMode;
-typedef struct WindowRenderTargetConfig {
+typedef struct PresentTargetConfig {
     WindowSurfaceFormat format;
     WindowPresentMode presentMode;
     uint32 requestedWidth;
     uint32 requestedHeight;
     bool8 transferDestination;
-} WindowRenderTargetConfig;
+} PresentTargetConfig;
+PresentTargetHandle presentTargetCreate(WindowID window, PresentTargetConfig config);
 
 typedef enum ImageRenderTargetPersistType {
     IMAGE_RENDER_TARGET_PERSIST_UNTIL_PRESENTED, // multiple images in flight, discarded after present
@@ -47,16 +58,10 @@ typedef enum ImageRenderTargetPersistType {
     IMAGE_RENDER_TARGET_DISCARD_AFTER_USE, // one image in flight
 } ImageRenderTargetPersistType;
 typedef struct ImageRenderTargetFlags {
-    bool32 color : 1;
-    bool32 depth : 1;
-    bool32 stencil : 1;
-    // transient means the image is used and consumed in one frame and can immediately be reused next frame
-    // a transient image will only have one image, a non transient image will have multiple, that are the same as the images in flight
-    
-    bool32 clearedColor : 1; // clear the color each frame
-    bool32 clearedDepth : 1; // clear the depth each frame
-    bool32 clearedStencil : 1; // clear the stencil each frame
-    bool32 startCleared : 1; // filled with clear values initially
+    bool32 hasColor : 1;
+    bool32 hasDepth : 1;
+    bool32 hasStencil : 1;
+    bool32 resizable : 1; // contents are not guaranteed to remain valid after resize
 } ImageRenderTargetFlags;
 typedef struct ImageRenderTargetConfig {
     uint32 width;
@@ -68,11 +73,17 @@ typedef struct ImageRenderTargetConfig {
 
     ImageRenderTargetPersistType persistType;
     ImageRenderTargetFlags flags;
-
-    VkClearColorValue clearColor; // optional
-    VkClearDepthStencilValue clearDepthStencil; // optional
 } ImageRenderTargetConfig;
 
+typedef struct PresentRenderTargetConfig {
+    VkFormat depthStencilFormat;
+    ImageRenderTargetFlags flags; // hasColor always implied
+    ImageRenderTargetPersistType persistType;
+} PresentRenderTargetConfig;
+
+RenderTargetHandle renderTargetCreateFromPresentTarget(PresentTargetHandle handle, PresentRenderTargetConfig config);
 RenderTargetHandle renderTargetCreateImage(ImageRenderTargetConfig config);
-RenderTargetHandle renderTargetCreateFromWindow(Window window, WindowRenderTargetConfig config);
+
+VkExtent2D renderTargetGetSize(RenderTargetHandle handle);
+bool8 renderTargetResize(RenderTargetHandle handle, uint32 width, uint32 height);
 void renderTargetDestroy(RenderTargetHandle handle);

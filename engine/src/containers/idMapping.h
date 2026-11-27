@@ -11,6 +11,7 @@ bool32 idMappingRemove(void** mapping, uint32 id);
 uint32 idMappingCount(void** mapping);
 void* idMappingGet(void** mapping, uint32 id);
 uint32 idMappingGetId(void** mapping, uint32 index);
+uint32 idMappingAddressSize(void** mapping);
 
 #define MAPPING_CREATE(ptr, addressSize) idMappingCreate((void**)&(ptr), sizeof((ptr)[0]), addressSize)
 #define MAPPING_DESTROY(ptr) idMappingDestroy((void**)&(ptr))

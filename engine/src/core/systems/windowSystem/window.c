@@ -113,7 +113,7 @@ WindowID windowCreate(uint32 x, uint32 y, uint32 width, uint32 height, const cha
         .title = title,
         .flags = {
             .hidden = false,
-            .dummyContent = true, // TODO: change
+            .dummyContent = false, // TODO: change
         },
     };
 
@@ -156,3 +156,17 @@ void windowDestroy(WindowID window){
     }
 }
 
+
+void* windowSystemGetPlatformWindow(WindowID window){
+    if(state==NULL) return NULL;
+    return *MAPPING_GET(state->windows, window);
+}
+
+uint32 windowSystemGetMaxWindows(){
+    if(state==NULL) return 0;
+    return idMappingAddressSize((void**)&state->windows);
+}
+uint32 windowSystemGetOpenWindows(){
+    if(state==NULL) return 0;
+    return MAPPING_SIZE(state->windows);
+}

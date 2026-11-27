@@ -19,3 +19,7 @@ WindowID windowCreate(uint32 x, uint32 y, uint32 width, uint32 height, const cha
 void windowRequestClose(WindowID window);
 void windowDestroy(WindowID window);
 
+void* windowSystemGetPlatformWindow(WindowID window);
+
+uint32 windowSystemGetMaxWindows();
+uint32 windowSystemGetOpenWindows();

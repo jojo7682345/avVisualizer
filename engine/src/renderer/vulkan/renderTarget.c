@@ -4,26 +4,23 @@
 #include "core/platform.h"
 #include "logging.h"
 #include "renderer/renderer.h"
+#include "renderer/rendererCore.h"
 #include "renderer/vulkan/gpu.h"
 #include "renderer/vulkan/renderer.h"
 #include <vulkan/vulkan_core.h>
 #include <AvUtils/avMath.h>
 #include <AvUtils/avMemory.h>
+#include "core/systems/window.h"
 
-RenderTargetHandle renderTargetCreateFromWindow(Window window, WindowRenderTargetConfig config){
-	VkSurfaceKHR surface;
-	if(!platformCreateVulkanSurface(renderer->instance.handle, &surface, window)){
-		avError("Failed to create vulkan surface");
-		return MAPPING_INVALID_ID;
-	}
+// RenderTargetHandle renderTargetCreateFromWindow(WindowID window, WindowRenderTargetConfig config){
 	
-	RenderTargetHandle handle = renderTargetCreateFromSurface(surface, config);
-	if(handle==MAPPING_INVALID_ID){
-		vkDestroySurfaceKHR(renderer->instance.handle, surface,	NULL);
-		return MAPPING_INVALID_ID;
-	}
-	return handle;
-}
+// 	RenderTargetHandle handle = renderTargetCreateFromSurface(surface, config);
+// 	if(handle==MAPPING_INVALID_ID){
+// 		vkDestroySurfaceKHR(renderer->instance.handle, surface,	NULL);
+// 		return MAPPING_INVALID_ID;
+// 	}
+// 	return handle;
+// }
 
 static bool32 isDeviceSuitable(Gpu* gpu, VkSurfaceKHR surface){
 	bool32 supported = false;
@@ -70,6 +67,7 @@ SwapChainSupportDetails querrySwapchainSupport(VkPhysicalDevice device, VkSurfac
     if(formatCount){
         details.formats = darrayReserve(VkSurfaceFormatKHR, formatCount);
         vkGetPhysicalDeviceSurfaceFormatsKHR(device, surface, &formatCount, details.formats);
+		darrayLengthSet(details.formats, formatCount);
     }
 
     uint32 presentModeCount;
@@ -77,6 +75,7 @@ SwapChainSupportDetails querrySwapchainSupport(VkPhysicalDevice device, VkSurfac
     if(presentModeCount){
         details.presentModes = darrayReserve(VkPresentModeKHR, presentModeCount);
         vkGetPhysicalDeviceSurfacePresentModesKHR(device, surface, &presentModeCount, details.presentModes);
+		darrayLengthSet(details.presentModes, presentModeCount);
     }
     return details;
 }
@@ -146,7 +145,7 @@ uint32 chooseSwapImageCount(SwapChainSupportDetails details){
 	return imageCount;
 }
 
-static void fillSwapchainQueueSharing(VkSwapchainCreateInfoKHR* createInfo, Gpu* gpu, bool32 crossGpuPresenting, WindowRenderTargetConfig config){
+static void fillSwapchainQueueSharing(VkSwapchainCreateInfoKHR* createInfo, Gpu* gpu, bool32 crossGpuPresenting, PresentTargetConfig config){
 	uint32 queueFamilyIndices[] = {gpu->graphicsFamily, gpu->presentFamily, gpu->transferFamily};
 	if(crossGpuPresenting){
 		if(gpu->transferFamily != gpu->presentFamily){
@@ -180,19 +179,28 @@ static void fillSwapchainQueueSharing(VkSwapchainCreateInfoKHR* createInfo, Gpu*
 	}
 }
 
-static RenderTargetHandle renderTargetCreateFromSwapchain(VkExtent2D extent, VkFormat format, VkImageUsageFlags usage, RenderTargetType type, PresentTarget presentTarget){
+typedef struct SwapChainRenderTargetConfig {
+	VkExtent2D extent;
+	VkFormat format;
+	VkImageUsageFlags usage;
+	RenderTargetType type;
+	PresentTarget* presentTarget;
+} SwapchainRenderTargetConfig;
+
+static RenderTargetHandle renderTargetCreateFromSwapchain(SwapchainRenderTargetConfig config, PresentRenderTargetConfig targetConfig){
 	RenderTarget target = {
 		.aspect = VK_IMAGE_ASPECT_COLOR_BIT,
-		.imageMemory = VK_NULL_HANDLE,
-		.extent = extent,
-		.format = format,
+		.imageMemories = VK_NULL_HANDLE,
+		.extent = config.extent,
+		.format = config.format,
 		.samples = VK_SAMPLE_COUNT_1_BIT,
-		.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | usage,
-		.type =  type,
+		.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | config.usage,
+		.type =  config.type,
+		.presentTarget = config.presentTarget,
 		.presentationTarget = MAPPING_INVALID_ID,
 	};
 
-	VkResult result = vkGetSwapchainImagesKHR(presentTarget.gpu->device, presentTarget.swapchain, &target.imageCount, NULL);
+	VkResult result = vkGetSwapchainImagesKHR(config.presentTarget->gpu->device, config.presentTarget->swapchain, &target.imageCount, NULL);
 	if(result != VK_SUCCESS){
 		avError("Failed to get swapchain images");
 		return MAPPING_INVALID_ID;
@@ -202,7 +210,7 @@ static RenderTargetHandle renderTargetCreateFromSwapchain(VkExtent2D extent, VkF
 	avMemset(data, 0, (sizeof(VkImage) + sizeof(VkImageView)) * target.imageCount);
 	target.images = data;
 	target.imageViews = (VkImageView*)(((VkImage*)data) + target.imageCount);
-	result = vkGetSwapchainImagesKHR(presentTarget.gpu->device, presentTarget.swapchain, &target.imageCount, target.images);
+	result = vkGetSwapchainImagesKHR(config.presentTarget->gpu->device, config.presentTarget->swapchain, &target.imageCount, target.images);
 	if(result != VK_SUCCESS){
 		avError("Failed to get swapchain images");
 		avFree(target.images);
@@ -223,12 +231,12 @@ static RenderTargetHandle renderTargetCreateFromSwapchain(VkExtent2D extent, VkF
 		createInfo.subresourceRange.levelCount = 1;
 		createInfo.subresourceRange.baseArrayLayer = 0;
 		createInfo.subresourceRange.layerCount = 1;
-		result = vkCreateImageView(presentTarget.gpu->device, &createInfo, NULL, &target.imageViews[i]);
+		result = vkCreateImageView(config.presentTarget->gpu->device, &createInfo, NULL, &target.imageViews[i]);
 		if(result != VK_SUCCESS){
 			avError("Failed to create image view %u", i);
 			for(uint32 j = 0; j < target.imageCount; j++){
 				if(target.imageViews[j]!=VK_NULL_HANDLE){
-					vkDestroyImageView(presentTarget.gpu->device, target.imageViews[j], NULL);
+					vkDestroyImageView(config.presentTarget->gpu->device, target.imageViews[j], NULL);
 				}
 			}
 			avFree(target.images);
@@ -240,7 +248,7 @@ static RenderTargetHandle renderTargetCreateFromSwapchain(VkExtent2D extent, VkF
 	if(handle == MAPPING_INVALID_ID){
 		avError("Could not create additional renderTarget");
 		for(uint32 i = 0; i < target.imageCount; i++){
-			vkDestroyImageView(presentTarget.gpu->device, target.imageViews[i], NULL);
+			vkDestroyImageView(config.presentTarget->gpu->device, target.imageViews[i], NULL);
 		}
 		avFree(target.images);
 		return MAPPING_INVALID_ID;
@@ -249,10 +257,147 @@ static RenderTargetHandle renderTargetCreateFromSwapchain(VkExtent2D extent, VkF
 }
 
 RenderTargetHandle renderTargetCreateImage(ImageRenderTargetConfig config){
+	if(config.width == 0 || config.height == 0) {
+		avError("Cannot create renderTarget with dimensions %ux%u", config.width, config.height);
+		return MAPPING_INVALID_ID;
+	}
+	if (!config.flags.hasColor && !config.flags.hasDepth && !config.flags.hasStencil) {
+		avError("RenderTarget must have at least one attachment");
+        return MAPPING_INVALID_ID;
+    }
+	if(config.flags.hasColor && config.format == VK_FORMAT_UNDEFINED){
+		avError("RenderTarget must have a valid color format specified if containing a color attachment");
+		return MAPPING_INVALID_ID;
+	}
+	if((config.flags.hasDepth || config.flags.hasStencil) && config.depthStencilFormat == VK_FORMAT_UNDEFINED ){
+		avError("RenderTarget must have a valid depthStencil format specified if containing a depth and/or stencil attachment");
+		return MAPPING_INVALID_ID;
+	}
 	
+	uint32 imageCount = 0;
+	uint32 depthStencilCount = 0;
+	switch (config.persistType) {
+        case IMAGE_RENDER_TARGET_PERSIST_ACROSS_FRAMES:
+			imageCount = renderer->framesInFlight;
+			depthStencilCount = renderer->framesInFlight;
+			break;
+		case IMAGE_RENDER_TARGET_PERSIST_UNTIL_PRESENTED:
+			imageCount = renderer->framesInFlight;
+			depthStencilCount = 1;
+            break;
+        case IMAGE_RENDER_TARGET_DISCARD_AFTER_USE:
+            imageCount = 1;
+			depthStencilCount = 1;
+            break;
+        default:
+			avError("Invalid RenderTarget persist type specified");
+            return MAPPING_INVALID_ID;
+    }
+
+
+
+
 }
 
-RenderTargetHandle renderTargetCreateFromSurface(VkSurfaceKHR surface, WindowRenderTargetConfig config){
+RenderTargetHandle renderTargetCreateFromPresentTarget(PresentTargetHandle presentTargetHandle, PresentRenderTargetConfig config){
+	if(presentTargetHandle == MAPPING_INVALID_ID || presentTargetHandle >= windowSystemGetMaxWindows()) {
+		avError("Cannot create renderTarget from invalid PresentTargetHandle %u", presentTargetHandle);
+		return MAPPING_INVALID_ID;
+	}
+	PresentTarget* presentTarget = &renderer->presentTargets[presentTargetHandle];
+	if(presentTarget->gpu==NULL){
+		avError("Cannot create renderTarget from invalid PresentTargetHandle %u", presentTargetHandle);
+		return MAPPING_INVALID_ID;
+	}
+	bool32 crossGpuPresenting = presentTarget->gpu != renderer->gpu;
+
+	VkImageUsageFlags imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+	if(crossGpuPresenting){
+		imageUsage |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+	}
+	RenderTargetType type = crossGpuPresenting ? RENDER_TARGET_TYPE_CROSS_GPU_SWAPCHAIN : RENDER_TARGET_TYPE_SWAPCHAIN;
+	SwapchainRenderTargetConfig swapConfig = {
+		.extent = presentTarget->extent,
+		.format = presentTarget->format,
+		.usage = imageUsage,
+		.presentTarget = presentTarget,
+		.type = type,
+	};
+
+	PresentRenderTargetConfig nativeConfig = {
+		.flags = {
+			.hasColor = 1,
+			.hasDepth = crossGpuPresenting ? 0 : config.flags.hasDepth,
+			.hasStencil = crossGpuPresenting ? 0 : config.flags.hasStencil,
+			.resizable = config.flags.resizable,
+		},
+		.persistType = config.persistType,
+		.depthStencilFormat = config.depthStencilFormat,
+	};
+
+	RenderTargetHandle swapchainHandle = renderTargetCreateFromSwapchain(swapConfig, nativeConfig);
+	if(swapchainHandle == MAPPING_INVALID_ID){
+		if(crossGpuPresenting){
+			avError("Failed to create remote renderTarget");
+		}else{
+			avError("Failed to create renderTarget");
+		}
+		return MAPPING_INVALID_ID;
+	}
+	if(!crossGpuPresenting){
+		return swapchainHandle;
+	}
+	
+	// create image backed renderTarget and link to the created swapchain handle
+	ImageRenderTargetConfig imageConfig = {
+		.format = presentTarget->format,
+		.depthStencilFormat = config.depthStencilFormat,
+		.flags = config.flags,
+		.width = presentTarget->extent.width,
+		.height = presentTarget->extent.height,
+		.persistType = config.persistType,
+		.samples = VK_SAMPLE_COUNT_1_BIT,
+		.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT
+	};
+	RenderTargetHandle handle = renderTargetCreateImage(imageConfig);
+	if(handle == MAPPING_INVALID_ID){
+		avError("Failed to create native renderTarget");
+		renderTargetDestroy(swapchainHandle);
+		return MAPPING_INVALID_ID;
+	}
+
+	RenderTarget* target = MAPPING_GET(renderer->renderTargets, handle);
+	if(target==NULL){
+		avError("Logic error, unable to retrieve just created renderTarget");
+		renderTargetDestroy(swapchainHandle);
+		renderTargetDestroy(handle);
+		return MAPPING_INVALID_ID;
+	}
+	target->presentationTarget = swapchainHandle;
+	target->presentTarget = presentTarget;
+	return handle;
+}
+
+void renderTargetDestroy(RenderTargetHandle handle){
+	(void) handle;
+}
+
+PresentTargetHandle presentTargetCreate(WindowID windowID, PresentTargetConfig config){
+	Window window = windowSystemGetPlatformWindow(windowID);
+	if(window==NULL){
+		avError("Tried to create presentTarget from invalid windowID %u", windowID);
+		return MAPPING_INVALID_ID;
+	}
+	if(renderer->presentTargets[windowID].gpu!=NULL){
+		avError("Cannot make duplicate presentTargets");
+		return MAPPING_INVALID_ID;
+	}
+	VkSurfaceKHR surface;
+	if(!platformCreateVulkanSurface(renderer->instance.handle, &surface, window)){
+		avError("Failed to create vulkan surface");
+		return MAPPING_INVALID_ID;
+	}
+
 	Gpu* gpu;
 	if(!selectGpuForSurface(surface, &gpu)){
 		return MAPPING_INVALID_ID;
@@ -285,6 +430,8 @@ RenderTargetHandle renderTargetCreateFromSurface(VkSurfaceKHR surface, WindowRen
 	PresentTarget presentTarget = {
 		.gpu = gpu,
 		.surface = surface, // presentTarget now owns the surface
+		.format = format.format,
+		.extent = extent,
 	};
 
 	VkSwapchainCreateInfoKHR createInfo = { 0 };
@@ -316,21 +463,6 @@ RenderTargetHandle renderTargetCreateFromSurface(VkSurfaceKHR surface, WindowRen
 		return MAPPING_INVALID_ID;
 	}
 
-	VkImageUsageFlags imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
-	if(crossGpuPresenting){
-		imageUsage |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-	}
-	RenderTargetType type = crossGpuPresenting ? RENDER_TARGET_TYPE_CROSS_GPU_SWAPCHAIN : RENDER_TARGET_TYPE_SWAPCHAIN;
-	RenderTargetHandle handle = renderTargetCreateFromSwapchain(extent, format.format, imageUsage, type, presentTarget);
-
-	if(!crossGpuPresenting){
-		return handle;
-	}
-
-	// create image backed renderTarget and link to the created swapchain handle
-
-}
-
-void renderTargetDestroy(RenderTargetHandle handle){
-	(void) handle;
+	renderer->presentTargets[windowID] = presentTarget;
+	return windowID;
 }
